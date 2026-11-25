@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+python-multipart
+pandas
+numpy
+openpyxl
+pdfplumber
+matplotlib
+chainladder
+scikit-learn
+chromadb
+rank-bm25
+sentence-transformers

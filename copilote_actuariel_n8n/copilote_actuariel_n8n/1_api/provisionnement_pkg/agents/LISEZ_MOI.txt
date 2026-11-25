@@ -1,0 +1,4 @@
+Déposez ICI vos fichiers de l'agent Provisionnement :
+  provisionnement.py   agent_provisionnement.py   regles.py
+Ils n'étaient pas dans l'upload : l'API en a besoin pour /provisionnement.
+(Alternative : export AGENTS_DIR=/chemin/du/dossier/qui/contient/agents)

@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Copilote Actuariel</title>
+<style>
+:root {
+  --primary: #1a56db;
+  --primary-dark: #1e429f;
+  --success: #057a55;
+  --warning: #c27803;
+  --danger: #e02424;
+  --bg: #f9fafb;
+  --surface: #ffffff;
+  --border: #e5e7eb;
+  --text: #111827;
+  --text-muted: #6b7280;
+  --radius: 12px;
+  --shadow: 0 1px 3px rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.06);
+  --shadow-lg: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -2px rgba(0,0,0,.05);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; }
+
+/* ── Layout ── */
+header { background: var(--primary); color: #fff; padding: 12px 24px; display: flex; align-items: center; gap: 12px; box-shadow: var(--shadow); flex-shrink: 0; }
+header h1 { font-size: 18px; font-weight: 700; }
+header span { font-size: 12px; opacity: .8; background: rgba(255,255,255,.2); padding: 2px 10px; border-radius: 99px; }
+#app { display: flex; flex: 1; overflow: hidden; }
+
+/* ── Sidebar ── */
+#sidebar { width: 280px; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; overflow-y: auto; }
+.sidebar-section { padding: 16px; border-bottom: 1px solid var(--border); }
+.sidebar-section h3 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); margin-bottom: 10px; }
+
+/* Upload zone */
+#drop-zone { border: 2px dashed var(--border); border-radius: var(--radius); padding: 20px; text-align: center; cursor: pointer; transition: all .2s; color: var(--text-muted); font-size: 13px; }
+#drop-zone:hover, #drop-zone.drag-over { border-color: var(--primary); background: #eff6ff; color: var(--primary); }
+#drop-zone .icon { font-size: 28px; display: block; margin-bottom: 8px; }
+#drop-zone input[type=file] { display: none; }
+#file-info { margin-top: 8px; font-size: 12px; color: var(--success); display: none; }
+#file-info.visible { display: block; }
+
+/* GRCODE */
+#grcode-section { display: none; }
+#grcode-section.visible { display: block; }
+#grcode-select { width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; margin-top: 6px; }
+
+/* Politique */
+.politique-row { margin-bottom: 10px; }
+.politique-row label { font-size: 12px; font-weight: 600; color: var(--text); display: block; margin-bottom: 4px; }
+.politique-row select { width: 100%; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; color: var(--text); }
+.politique-row input[type=number] { width: 100%; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
+.politique-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+/* Agents toggle */
+.agent-toggle { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; }
+.agent-toggle label { font-size: 13px; }
+.toggle { position: relative; width: 36px; height: 20px; }
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle-slider { position: absolute; inset: 0; background: #d1d5db; border-radius: 20px; cursor: pointer; transition: .2s; }
+.toggle-slider:before { content: ''; position: absolute; width: 16px; height: 16px; left: 2px; bottom: 2px; background: white; border-radius: 50%; transition: .2s; }
+.toggle input:checked + .toggle-slider { background: var(--primary); }
+.toggle input:checked + .toggle-slider:before { transform: translateX(16px); }
+
+/* Bouton analyser */
+#btn-analyser { width: 100%; background: var(--primary); color: white; border: none; padding: 10px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 4px; transition: background .2s; display: none; }
+#btn-analyser:hover { background: var(--primary-dark); }
+#btn-analyser.visible { display: block; }
+#btn-analyser:disabled { background: #9ca3af; cursor: not-allowed; }
+
+/* ── Chat ── */
+#chat-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+#messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+
+/* Bulles */
+.msg { display: flex; gap: 10px; align-items: flex-start; }
+.msg.user { flex-direction: row-reverse; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; font-weight: 700; }
+.msg.bot .avatar { background: var(--primary); color: white; }
+.msg.user .avatar { background: #e5e7eb; color: var(--text); }
+.bubble { max-width: 72%; padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.55; box-shadow: var(--shadow); }
+.msg.bot .bubble { background: var(--surface); border: 1px solid var(--border); border-top-left-radius: 4px; }
+.msg.user .bubble { background: var(--primary); color: white; border-top-right-radius: 4px; }
+.bubble pre { white-space: pre-wrap; font-family: inherit; font-size: 13px; }
+.bubble code { background: #f3f4f6; padding: 1px 4px; border-radius: 4px; font-size: 12px; }
+.msg.user .bubble code { background: rgba(255,255,255,.2); }
+
+/* Rapport complet */
+.rapport-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); max-width: 90%; font-size: 13px; }
+.rapport-card h1,h2,h3 { margin: 8px 0 4px; }
+.rapport-card h1 { font-size: 15px; color: var(--primary); }
+.rapport-card h2 { font-size: 13px; border-bottom: 1px solid var(--border); padding-bottom: 4px; margin-top: 12px; }
+.rapport-card ul { padding-left: 18px; }
+.rapport-card li { margin: 3px 0; }
+.rapport-card blockquote { border-left: 3px solid var(--warning); padding-left: 10px; color: var(--warning); margin: 6px 0; font-size: 12px; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+.badge-ok { background: #d1fae5; color: var(--success); }
+.badge-warn { background: #fef3c7; color: var(--warning); }
+.badge-err { background: #fee2e2; color: var(--danger); }
+
+/* Carte de décision qualité */
+.decision-card { background: var(--surface); border: 1px solid #fbbf24; border-radius: var(--radius); padding: 14px; max-width: 90%; box-shadow: var(--shadow); }
+.decision-card .dc-title { font-size: 12px; font-weight: 700; color: var(--warning); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+.decision-card .dc-ctx { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.decision-card .dc-desc { font-size: 12px; color: var(--text-muted); margin-bottom: 10px; }
+.decision-card .dc-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.choice-btn { padding: 5px 12px; border-radius: 8px; border: 1.5px solid var(--border); background: var(--surface); font-size: 12px; cursor: pointer; transition: all .15s; }
+.choice-btn:hover { border-color: var(--primary); background: #eff6ff; color: var(--primary); }
+.choice-btn.default { border-color: var(--primary); background: #eff6ff; color: var(--primary); font-weight: 600; }
+.choice-btn.selected { background: var(--primary); color: white; border-color: var(--primary); }
+.apply-all { font-size: 11px; margin-top: 8px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+.apply-all input { cursor: pointer; }
+
+/* Progression */
+.progress-bar { background: #e5e7eb; border-radius: 99px; height: 6px; overflow: hidden; margin-top: 8px; }
+.progress-bar-fill { height: 100%; background: var(--primary); transition: width .3s; }
+.progress-label { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+/* Spinner */
+.typing { display: flex; gap: 4px; align-items: center; padding: 4px 0; }
+.typing span { width: 7px; height: 7px; background: var(--text-muted); border-radius: 50%; animation: bounce 1s infinite; }
+.typing span:nth-child(2) { animation-delay: .15s; }
+.typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes bounce { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-5px); } }
+
+/* Input zone */
+#input-area { padding: 14px 20px; background: var(--surface); border-top: 1px solid var(--border); display: flex; gap: 10px; align-items: flex-end; }
+#question-input { flex: 1; resize: none; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; font-size: 14px; font-family: inherit; min-height: 44px; max-height: 120px; outline: none; transition: border-color .2s; }
+#question-input:focus { border-color: var(--primary); }
+#btn-send { background: var(--primary); color: white; border: none; width: 42px; height: 42px; border-radius: 10px; cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; transition: background .2s; flex-shrink: 0; }
+#btn-send:hover { background: var(--primary-dark); }
+#btn-send:disabled { background: #9ca3af; cursor: not-allowed; }
+
+/* Responsive */
+@media (max-width: 640px) {
+  #sidebar { display: none; }
+  #sidebar.mobile-open { display: flex; position: fixed; z-index: 50; height: 100%; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div style="font-size:22px">🎯</div>
+  <h1>Copilote Actuariel</h1>
+  <span>Qualité · Provisionnement · Stress · Deep Learning · RAG</span>
+</header>
+
+<div id="app">
+
+<!-- ── Sidebar ── -->
+<div id="sidebar">
+
+  <!-- Upload -->
+  <div class="sidebar-section">
+    <h3>📂 Fichier de données</h3>
+    <div id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <span class="icon">📊</span>
+      Glissez un fichier ici<br>
+      <small>CSV · XLSX · PDF</small>
+      <input type="file" id="file-input" accept=".csv,.xlsx,.xls,.pdf">
+    </div>
+    <div id="file-info" class="visible"></div>
+  </div>
+
+  <!-- GRCODE -->
+  <div class="sidebar-section" id="grcode-section">
+    <h3>🏢 Assureur</h3>
+    <select id="grcode-select"><option value="">— sélectionner —</option></select>
+  </div>
+
+  <!-- Politique qualité -->
+  <div class="sidebar-section" id="politique-section">
+    <h3>⚙️ Politique Qualité (défaut)</h3>
+    <div class="politique-row">
+      <label>Valeurs manquantes</label>
+      <select id="pol-manquants">
+        <option value="facteur_pondere">Facteur pondéré ✓ défaut</option>
+        <option value="interpolation">Interpolation log-linéaire</option>
+        <option value="facteur_median">Facteur médian</option>
+        <option value="valeur_precedente">Valeur précédente</option>
+        <option value="mediane_colonne">Médiane colonne</option>
+        <option value="moyenne_colonne">Moyenne colonne</option>
+        <option value="rejeter">Rejeter</option>
+      </select>
+    </div>
+    <div class="politique-row">
+      <label>Valeurs extrêmes</label>
+      <select id="pol-extremes">
+        <option value="winsoriser">Winsoriser ✓ défaut</option>
+        <option value="conserver">Conserver</option>
+        <option value="exclure">Exclure</option>
+        <option value="mediane">Médiane</option>
+      </select>
+    </div>
+    <div class="politique-row">
+      <label>Valeurs négatives</label>
+      <select id="pol-negatifs">
+        <option value="facteur_pondere">Facteur pondéré ✓ défaut</option>
+        <option value="zero">Mettre à zéro</option>
+        <option value="valeur_absolue">Valeur absolue</option>
+        <option value="valeur_precedente">Valeur précédente</option>
+        <option value="interpolation">Interpolation</option>
+        <option value="rejeter">Rejeter</option>
+      </select>
+    </div>
+    <div class="politique-row">
+      <label>Seuil z (extrêmes)</label>
+      <input type="number" id="pol-seuil-z" value="4" min="1" max="10" step="0.5">
+      <div class="politique-desc">Score z robuste au-delà duquel un facteur est signalé</div>
+    </div>
+    <div class="politique-row">
+      <label>Payé décroissant</label>
+      <select id="pol-paye-dec">
+        <option value="signaler">Signaler ✓ défaut</option>
+        <option value="plancher">Plancher (remonter)</option>
+      </select>
+    </div>
+    <div class="politique-row">
+      <label>Payé &gt; Encouru</label>
+      <select id="pol-paye-sup">
+        <option value="signaler">Signaler ✓ défaut</option>
+        <option value="aligner">Aligner l'encouru</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Mode interactif -->
+  <div class="sidebar-section">
+    <h3>🎛️ Mode</h3>
+    <div class="agent-toggle">
+      <label>Dialogue interactif Qualité</label>
+      <label class="toggle">
+        <input type="checkbox" id="mode-interactif" checked>
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+    <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">
+      Si activé, l'agent pose les questions une à une. Sinon, la politique s'applique automatiquement.
+    </div>
+  </div>
+
+  <!-- Bouton analyser -->
+  <div class="sidebar-section">
+    <button id="btn-analyser">🔍 Analyser le fichier</button>
+  </div>
+
+</div><!-- /sidebar -->
+
+<!-- ── Chat ── -->
+<div id="chat-area">
+  <div id="messages">
+    <!-- Message de bienvenue -->
+    <div class="msg bot">
+      <div class="avatar">🎯</div>
+      <div class="bubble">
+        <strong>Bonjour ! Je suis votre Copilote Actuariel.</strong><br><br>
+        Je peux vous aider à :<br>
+        • <strong>Analyser un triangle de sinistres</strong> (CSV/XLSX/PDF) — Qualité, Provisionnement, Stress, Deep Learning<br>
+        • <strong>Répondre à vos questions réglementaires</strong> Solvabilité II (Best Estimate, SCR, IBNR…)<br>
+        • <strong>Combiner les deux</strong> — posez une question sur les provisions techniques en joignant votre fichier<br><br>
+        Commencez en <em>important un fichier</em> à gauche, ou tapez directement votre question ci-dessous.
+      </div>
+    </div>
+  </div>
+
+  <div id="input-area">
+    <textarea id="question-input" placeholder="Posez une question… ex. 'marge de risque et SCR', 'inflation de 3% à 5%', 'IBNR GRCODE 353'" rows="1"></textarea>
+    <button id="btn-send" title="Envoyer">➤</button>
+  </div>
+</div>
+
+</div><!-- /app -->
+
+<script>
+const API = 'http://localhost:8000';
+
+// ── État ──
+let state = {
+  file: null,
+  grcode: null,
+  anomalies: [],       // liste des anomalies détectées
+  anomalieIdx: 0,      // index courant
+  decisions: {},       // {id: choix_retenu}
+  applyAll: {},        // {type: choix} si "appliquer à tous"
+  memoDecisions: {},   // {type: choix} mémorisé
+  busy: false,
+};
+
+// ── Helpers DOM ──
+const $ = id => document.getElementById(id);
+const msgs = $('messages');
+
+function scrollBottom() { msgs.scrollTop = msgs.scrollHeight; }
+
+function addMsg(role, content, isHTML = false) {
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  const av = document.createElement('div');
+  av.className = 'avatar';
+  av.textContent = role === 'bot' ? '🎯' : '👤';
+  const bub = document.createElement('div');
+  bub.className = 'bubble';
+  if (isHTML) bub.innerHTML = content;
+  else bub.textContent = content;
+  if (role === 'bot') { div.appendChild(av); div.appendChild(bub); }
+  else { div.appendChild(bub); div.appendChild(av); }
+  msgs.appendChild(div);
+  scrollBottom();
+  return bub;
+}
+
+function addTyping() {
+  const bub = addMsg('bot', '<div class="typing"><span></span><span></span><span></span></div>', true);
+  return () => bub.closest('.msg').remove();
+}
+
+function formatMarkdown(md) {
+  if (!md) return '';
+  return md
+    .replace(/^#{1} (.+)$/gm, '<h1>$1</h1>')
+    .replace(/^#{2} (.+)$/gm, '<h2>$1</h2>')
+    .replace(/^#{3} (.+)$/gm, '<h3>$1</h3>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`(.+?)`/g, '<code>$1</code>')
+    .replace(/^- (.+)$/gm, '<li>$1</li>')
+    .replace(/(<li>.*<\/li>)/gs, '<ul>$1</ul>')
+    .replace(/^> (.+)$/gm, '<blockquote>$1</blockquote>')
+    .replace(/\n\n/g, '<br>')
+    .replace(/\n/g, '<br>');
+}
+
+// ── Upload ──
+const dropZone = $('drop-zone');
+const fileInput = $('file-input');
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); handleFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+
+function handleFile(f) {
+  if (!f) return;
+  state.file = f;
+  $('file-info').className = 'visible';
+  $('file-info').textContent = `✅ ${f.name} (${(f.size/1024).toFixed(1)} Ko)`;
+  $('btn-analyser').className = 'visible';
+  $('grcode-section').className = '';
+  addMsg('bot', `📂 Fichier chargé : <strong>${f.name}</strong>. Cliquez sur <em>Analyser le fichier</em> pour détecter les anomalies, ou posez directement une question.`, true);
+}
+
+// ── Analyser ──
+$('btn-analyser').addEventListener('click', analyserFichier);
+
+async function analyserFichier() {
+  if (!state.file) return;
+  const interactif = $('mode-interactif').checked;
+
+  if (interactif) {
+    // Mode interactif : diagnostiquer puis poser les questions
+    await diagnostiquerFichier();
+  } else {
+    // Mode automatique : envoyer directement avec la politique
+    await envoyerOrchestrer($('question-input').value || '');
+  }
+}
+
+async function diagnostiquerFichier() {
+  const stop = addTyping();
+  const fd = new FormData();
+  fd.append('file', state.file);
+  if (state.grcode) fd.append('grcode', state.grcode);
+
+  try {
+    const r = await fetch(`${API}/qualite/diagnostiquer`, { method: 'POST', body: fd });
+    const data = await r.json();
+    stop();
+
+    if (data.statut === 'choix_grcode') {
+      // Proposer le choix de GRCODE
+      const sel = $('grcode-select');
+      sel.innerHTML = '<option value="">— sélectionner —</option>';
+      data.grcode_disponibles.forEach(g => {
+        const opt = document.createElement('option');
+        opt.value = g; opt.textContent = `GRCODE ${g}`;
+        sel.appendChild(opt);
+      });
+      $('grcode-section').className = 'visible';
+      addMsg('bot', `Le fichier contient <strong>${data.grcode_disponibles.length} assureurs</strong>. Sélectionnez un GRCODE dans la liste à gauche, puis relancez l'analyse.`, true);
+      sel.onchange = () => { state.grcode = sel.value ? parseInt(sel.value) : null; };
+      return;
+    }
+
+    state.anomalies = data.anomalies || [];
+    state.anomalieIdx = 0;
+    state.decisions = {};
+    state.memoDecisions = {};
+
+    if (state.anomalies.length === 0) {
+      addMsg('bot', `✅ <strong>Aucune anomalie détectée</strong> dans le fichier ! Les données sont propres. Je lance l'analyse complète…`, true);
+      await envoyerOrchestrer($('question-input').value || '');
+    } else {
+      addMsg('bot', `🔍 Détection terminée : <strong>${state.anomalies.length} anomalie(s)</strong> trouvée(s).<br>Je vais vous les présenter une à une pour recueillir vos décisions de traitement.`, true);
+      poseDecision();
+    }
+  } catch(e) {
+    stop();
+    addMsg('bot', `❌ Erreur lors du diagnostic : ${e.message}`);
+  }
+}
+
+function getPolitiqueActuelle() {
+  return {
+    manquants:        $('pol-manquants').value,
+    extremes:         $('pol-extremes').value,
+    negatifs:         $('pol-negatifs').value,
+    seuil_z:          parseFloat($('pol-seuil-z').value) || 4.0,
+    paye_decroissant: $('pol-paye-dec').value,
+    paye_sup_encouru: $('pol-paye-sup').value,
+  };
+}
+
+// ── Dialogue décisions ──
+function poseDecision() {
+  if (state.anomalieIdx >= state.anomalies.length) {
+    // Toutes les décisions prises → construire la politique et lancer
+    finDecisions();
+    return;
+  }
+
+  const an = state.anomalies[state.anomalieIdx];
+  const total = state.anomalies.length;
+  const idx = state.anomalieIdx + 1;
+
+  // Si mémo pour ce type
+  if (state.memoDecisions[an.type]) {
+    state.decisions[an.id] = state.memoDecisions[an.type];
+    state.anomalieIdx++;
+    poseDecision();
+    return;
+  }
+
+  const descriptions = {
+    facteur_pondere: "Valeur précédente × facteur pondéré Chain-Ladder",
+    interpolation: "Interpolation log-linéaire entre valeurs voisines",
+    facteur_median: "Valeur précédente × facteur médian",
+    valeur_precedente: "Report de la valeur du retard précédent",
+    mediane_colonne: "Médiane des autres survenances à ce retard",
+    moyenne_colonne: "Moyenne des autres survenances à ce retard",
+    rejeter: "⛔ Arrêter — renvoyer le fichier pour correction",
+    conserver: "Garder le facteur tel quel",
+    exclure: "Ignorer ce facteur dans le calcul de la colonne",
+    winsoriser: "Ramener le facteur à la borne robuste",
+    mediane: "Remplacer par la médiane du retard",
+    signaler: "Conserver et noter dans le journal",
+    plancher: "Remonter au niveau du retard précédent",
+    aligner: "Relever l'encouru au niveau du payé",
+    zero: "Remplacer par 0",
+    valeur_absolue: "Prendre la valeur absolue |x|",
+  };
+
+  const typeLabels = {
+    negatifs: "🔴 Valeur négative",
+    manquants: "🟡 Valeur manquante",
+    paye_decroissant: "🟠 Payé cumulé décroissant",
+    paye_sup_encouru: "🟣 Payé > Encouru",
+    extremes: "🔵 Facteur extrême",
+  };
+
+  // Construire la carte de décision
+  const card = document.createElement('div');
+  card.className = 'msg bot';
+  card.innerHTML = `<div class="avatar">🎯</div><div class="decision-card"></div>`;
+  const dc = card.querySelector('.decision-card');
+
+  let extra = '';
+  if (an.type === 'extremes') {
+    extra = `<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">
+      Facteur : <strong>${an.avant}</strong> | Score z : <strong>${an.score_z}</strong> | 
+      Borne robuste : <strong>${an.borne_robuste}</strong> | Médiane col. : <strong>${an.mediane_col}</strong>
+    </div>`;
+  } else if (an.avant !== null && an.avant !== undefined) {
+    extra = `<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">Valeur : <strong>${parseFloat(an.avant).toLocaleString('fr-FR')}</strong>${an.avant_precedent !== undefined ? ` | Précédente : <strong>${parseFloat(an.avant_precedent).toLocaleString('fr-FR')}</strong>` : ''}</div>`;
+  }
+
+  dc.innerHTML = `
+    <div class="dc-title">${typeLabels[an.type] || an.type} — ${idx}/${total}</div>
+    <div class="progress-bar"><div class="progress-bar-fill" style="width:${100*idx/total}%"></div></div>
+    <div class="progress-label">${idx} anomalie(s) traitée(s) sur ${total}</div>
+    <div class="dc-ctx" style="margin-top:10px;">${an.contexte}</div>
+    ${extra}
+    <div class="dc-desc">Choisissez le traitement à appliquer :</div>
+    <div class="dc-choices" id="choices-${an.id}"></div>
+    <div class="apply-all">
+      <input type="checkbox" id="apply-all-${an.id}">
+      <label for="apply-all-${an.id}">Appliquer ce choix à tous les cas <em>${typeLabels[an.type]}</em> similaires</label>
+    </div>
+  `;
+
+  msgs.appendChild(card);
+  scrollBottom();
+
+  const choicesDiv = document.getElementById(`choices-${an.id}`);
+  an.choix_possibles.forEach(c => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn' + (c === an.defaut ? ' default' : '');
+    btn.innerHTML = `<strong>${c}</strong>${descriptions[c] ? `<br><small style="font-weight:400;opacity:.8">${descriptions[c]}</small>` : ''}`;
+    btn.onclick = () => {
+      // Désélectionner les autres
+      choicesDiv.querySelectorAll('.choice-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      btn.classList.remove('default');
+
+      const applyAll = document.getElementById(`apply-all-${an.id}`).checked;
+      state.decisions[an.id] = c;
+      if (applyAll) state.memoDecisions[an.type] = c;
+
+      // Désactiver les boutons
+      choicesDiv.querySelectorAll('.choice-btn').forEach(b => { b.disabled = true; });
+
+      state.anomalieIdx++;
+      setTimeout(poseDecision, 400);
+    };
+    choicesDiv.appendChild(btn);
+  });
+}
+
+async function finDecisions() {
+  // Construire la politique finale à partir des décisions
+  const pol = getPolitiqueActuelle();
+
+  // Les décisions prises manuellement surchargent la politique par défaut
+  // On crée une politique par type : pour chaque type, on prend le premier choix décidé
+  const typeChoix = {};
+  state.anomalies.forEach(an => {
+    const choix = state.decisions[an.id] || state.memoDecisions[an.type] || an.defaut;
+    if (!typeChoix[an.type]) typeChoix[an.type] = choix;
+  });
+  Object.assign(pol, typeChoix);
+
+  addMsg('bot', `✅ <strong>Toutes les décisions ont été enregistrées.</strong> Je lance l'analyse avec votre politique personnalisée…`, true);
+
+  await envoyerOrchestrer($('question-input').value || '', pol);
+}
+
+// ── Envoyer à l'orchestrateur ──
+async function envoyerOrchestrer(question, politiqueOverride = null) {
+  if (state.busy) return;
+  state.busy = true;
+  $('btn-send').disabled = true;
+  $('btn-analyser').disabled = true;
+
+  const stop = addTyping();
+  const fd = new FormData();
+  if (question) fd.append('question', question);
+  if (state.grcode) fd.append('grcode', state.grcode);
+  if (state.file) fd.append('file', state.file);
+
+  const pol = politiqueOverride || getPolitiqueActuelle();
+  fd.append('politique', JSON.stringify(pol));
+
+  try {
+    const r = await fetch(`${API}/orchestrer`, { method: 'POST', body: fd });
+    const data = await r.json();
+    stop();
+
+    afficherRapport(data);
+  } catch(e) {
+    stop();
+    addMsg('bot', `❌ Erreur : ${e.message}`);
+  }
+
+  state.busy = false;
+  $('btn-send').disabled = false;
+  $('btn-analyser').disabled = false;
+}
+
+function afficherRapport(data) {
+  const o = data.orchestrateur || data;
+  const actifs = Object.entries(o.agents_actives || {}).filter(([,v]) => v).map(([k]) => k);
+  const verdict = o.statut || data.statut;
+  const verdictClass = verdict === 'VALIDE' ? 'badge-ok' : verdict === 'VALIDE_AVEC_RESERVES' ? 'badge-warn' : 'badge-err';
+
+  // Carte rapport
+  const card = document.createElement('div');
+  card.className = 'msg bot';
+
+  const rDiv = document.createElement('div');
+  rDiv.className = 'rapport-card';
+
+  let html = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+      <div style="font-size:16px">📋</div>
+      <h1 style="flex:1">Rapport — Copilote Actuariel</h1>
+      <span class="badge ${verdictClass}">${verdict}</span>
+    </div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">
+      Agents : ${actifs.map(a => `<strong>${a}</strong>`).join(' · ')}
+    </div>
+  `;
+
+  // Qualité
+  const q = o.qualite;
+  if (q) {
+    const qClass = q.statut === 'OK' ? 'badge-ok' : q.statut === 'ATTENTION' ? 'badge-warn' : 'badge-err';
+    html += `<h2>1. Qualité des données <span class="badge ${qClass}" style="float:right">${q.statut}</span></h2>`;
+    html += `<p>${q.nb_corrections || 0} correction(s) appliquée(s)</p>`;
+    if (q.journal && q.journal.length) {
+      html += '<ul>';
+      q.journal.slice(0, 10).forEach(j => {
+        html += `<li>AY ${j.survenance} / retard ${j.retard} : ${j.regle} <em>(${j.choix_actuaire})</em></li>`;
+      });
+      html += '</ul>';
+    }
+  }
+
+  // Provisionnement
+  const p = o.provisionnement;
+  if (p && p.ibnr_retenu_total != null) {
+    const pClass = p.statut === 'ok' ? 'badge-ok' : 'badge-warn';
+    html += `<h2>2. Provisionnement <span class="badge ${pClass}" style="float:right">${p.statut}</span></h2>`;
+    html += `<p>IBNR retenu : <strong>${p.ibnr_retenu_total.toLocaleString('fr-FR', {maximumFractionDigits:0})} k$</strong> (CL seul : ${(p.ibnr_chain_ladder_total||0).toLocaleString('fr-FR', {maximumFractionDigits:0})} k$)</p>`;
+    if (p.cv_mack != null) html += `<p>Incertitude Mack : CV = ${(p.cv_mack*100).toFixed(1)} %</p>`;
+  }
+
+  // Deep Learning
+  const dl = o.deep_learning;
+  if (dl && dl.statut) {
+    html += `<h2>3. Deep Learning <span class="badge ${dl.statut === 'ok' ? 'badge-ok' : dl.statut === 'indicatif' ? 'badge-warn' : 'badge-err'}" style="float:right">${dl.statut}</span></h2>`;
+    if (dl.ibnr_dl_total != null) {
+      html += `<p>IBNR DL : <strong>${dl.ibnr_dl_total.toLocaleString('fr-FR', {maximumFractionDigits:0})} k$</strong> (fourchette ${(dl.ibnr_dl_min||0).toLocaleString('fr-FR', {maximumFractionDigits:0})}–${(dl.ibnr_dl_max||0).toLocaleString('fr-FR', {maximumFractionDigits:0})})</p>`;
+      html += `<p>Écart vs CL : ${(dl.ecart_vs_chain_ladder_pct||0) > 0 ? '+' : ''}${(dl.ecart_vs_chain_ladder_pct||0).toFixed(1)} %</p>`;
+    } else if (dl.alertes && dl.alertes.length) {
+      html += `<p style="color:var(--danger)">${dl.alertes[0]}</p>`;
+    }
+  }
+
+  // Stress
+  const s = o.stress;
+  if (s && s.statut === 'ok') {
+    const prov = s.provision || {};
+    html += `<h2>3. Scénario & Stress <span class="badge badge-ok" style="float:right">ok</span></h2>`;
+    html += `<p>${s.question}</p>`;
+    html += `<p>Provision : <strong>${(prov.base||0).toLocaleString('fr-FR', {maximumFractionDigits:0})}</strong> → <strong>${(prov.stress||0).toLocaleString('fr-FR', {maximumFractionDigits:0})}</strong> k$ (Δ <strong>${(prov.delta||0) >= 0 ? '+' : ''}${(prov.delta||0).toLocaleString('fr-FR', {maximumFractionDigits:0})}</strong>, <strong>${(prov.delta_pct||0) >= 0 ? '+' : ''}${(prov.delta_pct||0).toFixed(1)} %</strong>)</p>`;
+    if (s.fonds_propres_simplifies) {
+      const fp = s.fonds_propres_simplifies;
+      html += `<p>Fonds propres : ${(fp.base||0).toLocaleString('fr-FR', {maximumFractionDigits:0})} → ${(fp.stress||0).toLocaleString('fr-FR', {maximumFractionDigits:0})} k$ (${(fp.delta_pct||0).toFixed(1)} %)</p>`;
+    }
+  }
+
+  // RAG
+  const rag = o.rag;
+  if (rag && rag.status === 'ok') {
+    html += `<h2>4. RAG Réglementaire <span class="badge badge-ok" style="float:right">ok (${rag.mode})</span></h2>`;
+    if (rag.result) {
+      html += `<div style="background:#f8fafc;border-left:3px solid var(--primary);padding:10px;border-radius:0 8px 8px 0;font-size:12px;margin:8px 0;">${formatMarkdown(rag.result.substring(0, 600))}${rag.result.length > 600 ? '…' : ''}</div>`;
+    }
+    const sources = rag.sources || [];
+    const citees = rag.sources_citees || [];
+    const aAfficher = citees.length ? citees.map(i => sources[i-1]).filter(Boolean) : sources.slice(0, 3);
+    if (aAfficher.length) {
+      html += '<ul>';
+      aAfficher.forEach((s, i) => { html += `<li>[${i+1}] <strong>${s.corpus} Art.${s.article}</strong> — ${s.titre_article}</li>`; });
+      html += '</ul>';
+    }
+    (rag.warnings || []).forEach(w => { html += `<blockquote>${w}</blockquote>`; });
+  } else if (rag && rag.status === 'no_source') {
+    html += `<h2>4. RAG Réglementaire</h2><p style="color:var(--text-muted)">Aucune source trouvée pour cette question.</p>`;
+  }
+
+  // Validation
+  const val = o.validation || {};
+  if (val.controles) {
+    const vClass = val.verdict === 'VALIDE' ? 'badge-ok' : val.verdict === 'VALIDE_AVEC_RESERVES' ? 'badge-warn' : 'badge-err';
+    html += `<h2>5. Validation <span class="badge ${vClass}" style="float:right">${val.verdict}</span></h2>`;
+    html += '<ul>';
+    val.controles.forEach(c => {
+      const icon = c.resultat === 'OK' ? '✅' : c.resultat === 'RESERVE' ? '⚠️' : '❌';
+      html += `<li>${icon} ${c.controle} : ${c.detail}</li>`;
+    });
+    html += '</ul>';
+  }
+
+  rDiv.innerHTML = html;
+  card.appendChild(document.createElement('div')).className = 'avatar';
+  card.querySelector('.avatar').textContent = '🎯';
+  card.appendChild(rDiv);
+  msgs.appendChild(card);
+  scrollBottom();
+}
+
+// ── Envoi question texte ──
+$('btn-send').addEventListener('click', envoyerQuestion);
+$('question-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); envoyerQuestion(); }
+});
+$('question-input').addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+});
+
+async function envoyerQuestion() {
+  const q = $('question-input').value.trim();
+  if (!q || state.busy) return;
+  addMsg('user', q);
+  $('question-input').value = '';
+  $('question-input').style.height = 'auto';
+  await envoyerOrchestrer(q);
+}
+</script>
+</body>
+</html>

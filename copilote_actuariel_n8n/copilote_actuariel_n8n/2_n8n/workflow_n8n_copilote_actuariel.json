@@ -1,0 +1,104 @@
+{
+  "name": "Copilote actuariel – Orchestrateur (Qualité → Provisionnement → Stress → RAG)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "copilote-actuariel",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "copilote-actuariel"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Appelle POST /orchestrer.\n// Si un fichier binaire \"data\" est présent dans l'item → multipart avec file.\n// Sinon → multipart sans file (RAG, question seule).\n// Les deux cas utilisent le même endpoint ; FastAPI gère le fichier comme optionnel.\n\nconst BASE = 'http://127.0.0.1:8000';\nconst question   = $json.body?.question   || '';\nconst grcode     = $json.body?.grcode     || '';\nconst corpusPath = $json.body?.corpus_path || '';\n\n// Construire le FormData\nconst form = new FormData();\nform.append('question', question);\nif (grcode)     form.append('grcode',      grcode);\nif (corpusPath) form.append('corpus_path', corpusPath);\n\nif ($binary?.data) {\n  // Fichier présent : ajouter le binaire\n  const buf  = Buffer.from($binary.data.data, 'base64');\n  const blob = new Blob([buf], { type: $binary.data.mimeType || 'text/csv' });\n  form.append('file', blob, $binary.data.fileName || 'data.csv');\n}\n\nconst resp = await $http.request({\n  method:  'POST',\n  url:     `${BASE}/orchestrer`,\n  body:    form,\n  timeout: 300000,\n});\n\nreturn [{ json: resp }];\n"
+      },
+      "id": "orchestrateur",
+      "name": "Orchestrateur",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rapport unifié à partir de la sortie de l'orchestrateur (/orchestrer)\nconst o = $input.first().json;                       // réponse de l'orchestrateur\nconst q = o.qualite || {};\nconst p = o.provisionnement || {};\nconst s = o.stress || {};\nconst dl = o.deep_learning || {};\nconst rag = o.rag || {};\nconst val = o.validation || {};\nconst actifs = o.agents_actives || {};\n\nconst n  = x => (x === null || x === undefined) ? 'n/a' : Math.round(x).toLocaleString('fr-FR');\nconst pc = x => (x === null || x === undefined) ? 'n/a' : (x >= 0 ? '+' : '') + x.toFixed(1) + ' %';\n\nlet md = `# Rapport — Copilote actuariel\\\\n\\\\n`;\nmd += `**Question** : ${o.question || '(sans question)'}\\\\n`;\nmd += `**Agents activés** : ${Object.keys(actifs).filter(k => actifs[k]).join(', ') || 'aucun'}\\\\n`;\nmd += `**Verdict validation** : ${val.verdict || o.statut || 'n/a'}\\\\n\\\\n`;\n\n// 1. Qualité\nif (q.statut) {\n  md += `## 1. Qualité des données — statut ${q.statut}\\\\n`;\n  md += `${q.nb_corrections ?? 0} correction(s) appliquée(s)`;\n  if (q.politique) md += ` (politique : ${JSON.stringify(q.politique)})`;\n  md += `.\\\\n`;\n  for (const j of (q.journal || []).slice(0, 15))\n    md += `- AY ${j.survenance} / retard ${j.retard} : ${j.regle} (${n(j.avant)} → ${n(j.apres)})\\\\n`;\n  if (q.statut === 'BLOQUANT') md += `\\\\n> ⛔ ${q.raison || 'Données bloquantes'}\\\\n`;\n}\n\n// 2. Provisionnement\nif (p.statut) {\n  md += `\\\\n## 2. Provisionnement — statut ${p.statut}\\\\n`;\n  if (p.ibnr_retenu_total !== undefined && p.ibnr_retenu_total !== null) {\n    md += `- IBNR retenu : **${n(p.ibnr_retenu_total)}** (Chain-Ladder seul : ${n(p.ibnr_chain_ladder_total)})\\\\n`;\n    if (p.sp_attendu_bf != null) md += `- S/P attendu utilisé pour BF : ${(p.sp_attendu_bf * 100).toFixed(1)} %\\\\n`;\n    if (p.cv_mack != null) md += `- Incertitude Mack : CV = ${(p.cv_mack * 100).toFixed(1)} %\\\\n`;\n    for (const d of (p.decisions || []).slice(0, 10))\n      md += `  - AY ${d.annee_survenance} : ${d.methode} — IBNR ${n(d.ibnr)} (${d.raison})\\\\n`;\n    for (const a of (p.alertes || [])) md += `- ⚠ ${typeof a === 'string' ? a : JSON.stringify(a)}\\\\n`;\n  } else md += `Indisponible : ${JSON.stringify(p.detail || p.message || p)}\\\\n`;\n}\n\n// 3. Scénario & stress\nif (s.statut) {\n  md += `\\\\n## 3. Scénario & stress — statut ${s.statut}\\\\n`;\n  if (s.statut === 'ok') {\n    md += `Question : « ${s.question} »\\\\n\\\\n${s.resume_texte || ''}\\\\n`;\n    if (s.provision) {\n      md += `- Base : ${n(s.provision.base)} → Stressé : ${n(s.provision.stress)} (Δ ${n(s.provision.delta)}, ${pc(s.provision.delta_pct)})\\\\n`;\n    }\n    if (s.lien_provisionnement) {\n      const l = s.lien_provisionnement;\n      md += `\\\\n**Lien avec le provisionnement** : IBNR retenu ${n(l.ibnr_retenu_provisionnement)} → ` +\n            `≈ ${n(l.ibnr_retenu_stresse_approx)} après stress (Δ ${n(l.delta_applique)}). ` +\n            `Écart de cohérence Chain-Ladder Stress vs Provisionnement : ${pc(l.ecart_coherence_pct)}.\\\\n`;\n    }\n    for (const a of (s.alertes || [])) md += `- ⚠ ${typeof a === 'string' ? a : JSON.stringify(a)}\\\\n`;\n  } else md += `${s.message || JSON.stringify(s)}\\\\n`;\n}\n\n// 3b. Deep Learning (estimation alternative)\nif (dl.statut) {\n  md += `\\\\n## 3b. Deep Learning — statut ${dl.statut}\\\\n`;\n  if (dl.statut === 'ok' || dl.statut === 'indicatif') {\n    const bt = dl.backtest || {};\n    md += `- IBNR DL : **${n(dl.ibnr_dl_total)}** (fourchette ${n(dl.ibnr_dl_min)} – ${n(dl.ibnr_dl_max)})\\\\n`;\n    md += `- Écart vs Chain-Ladder : ${pc(dl.ecart_vs_chain_ladder_pct)}\\\\n`;\n    if (dl.ibnr_provisionnement_retenu != null)\n      md += `- IBNR retenu Provisionnement : ${n(dl.ibnr_provisionnement_retenu)}\\\\n`;\n    md += `- Backtest (${bt.assureurs_test || 'n/a'} assureurs) : WAPE CL=${(bt.wape_reserve_chain_ladder_pct||0).toFixed(1)} % / DL=${(bt.wape_reserve_dl_pct||0).toFixed(1)} % — gain ${pc(bt.gain_dl_vs_chain_ladder_pct)} — victoire ${(bt.taux_victoire_dl_pct||0).toFixed(0)} %\\\\n`;\n    if (dl.statut === 'indicatif') md += `> ⚠ Statut indicatif : DL à utiliser comme contrôle de cohérence uniquement.\\\\n`;\n    for (const a of (dl.alertes || [])) md += `- ⚠ ${typeof a === 'string' ? a : JSON.stringify(a)}\\\\n`;\n    if (dl.explication) md += `\\\\n*${dl.explication}*\\\\n`;\n  } else if (dl.statut === 'refuse') {\n    const raison = (dl.alertes || ['refus sans détail'])[0];\n    md += `> ⛔ Agent refusé — ${raison}\\\\n`;\n  } else md += `${dl.message || JSON.stringify(dl)}\\\\n`;\n}\n\n// 4. RAG réglementaire\nif (rag.statut || rag.status) {\n  const ragStatus = rag.status || rag.statut;\n  const ragSources = rag.sources || rag.passages || [];\n  const citeesIdx  = rag.sources_citees || [];\n  // Sources à afficher : citées par le LLM, ou les 3 premières si pas de LLM\n  const sourcesAAfficher = citeesIdx.length > 0\n    ? citeesIdx.map(i => ragSources[i-1]).filter(Boolean)\n    : ragSources.slice(0, 3);\n\n  md += `\\\\n## 4. RAG réglementaire — statut ${ragStatus} (mode: ${rag.mode || 'stub'})\\\\n`;\n  if (ragStatus === 'ok') {\n    // Réponse rédigée (si LLM disponible)\n    if (rag.result) {\n      md += `\\\\n**Réponse** : ${rag.result}\\\\n`;\n    }\n    // Sources citées uniquement\n    if (sourcesAAfficher.length > 0) {\n      md += `\\\\n**Sources citées** :\\\\n`;\n      for (const [i, s] of sourcesAAfficher.entries())\n        md += `- [${i+1}] ${s.corpus} Art.${s.article} — ${(s.titre_article||'').slice(0,60)}\\\\n`;\n    }\n    // Warnings\n    for (const w of (rag.warnings||[])) md += `> ⚠ ${w}\\\\n`;\n  } else if (ragStatus === 'no_source') {\n    md += `> pas de source — question hors domaine réglementaire.\\\\n`;\n  } else md += `${rag.message || rag.result || ''}\\\\n`;\n}\n\n// 5. Validation\nmd += `\\\\n## 5. Validation — verdict ${val.verdict || 'n/a'}\\\\n`;\nfor (const c of (val.controles || []))\n  md += `- ${c.resultat} — ${c.controle} : ${c.detail}\\\\n`;\n\n// Trace\nmd += `\\\\n## Trace d'exécution\\\\n`;\nfor (const t of (o.trace || [])) md += `- ${t}\\\\n`;\n\nmd += `\\\\n---\\\\n*Aide à la décision : résultats soumis à validation actuarielle. Les calculs sont déterministes (aucun chiffre généré par un LLM).*`;\n\n// Code HTTP : 422 si bloquant/non valide, 200 sinon\nconst code = (o.statut === 'BLOQUANT' || o.statut === 'NON_VALIDE' || o.statut === 'erreur') ? 422 : 200;\nreturn [{ json: { statut: o.statut, code_http: code, rapport_markdown: md, orchestrateur: o } }];\n"
+      },
+      "id": "assemblage",
+      "name": "Assembler le rapport",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "reponse",
+      "name": "Réponse finale",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        780,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Orchestrateur",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Orchestrateur": {
+      "main": [
+        [
+          {
+            "node": "Assembler le rapport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assembler le rapport": {
+      "main": [
+        [
+          {
+            "node": "Réponse finale",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": true
+}

@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body { @apply font-sans bg-gray-50 text-gray-900 dark:bg-navy-500 dark:text-gray-100; }
+  * { @apply border-gray-200 dark:border-gray-700; }
+}
+
+@layer utilities {
+  .mono { font-family: 'JetBrains Mono', monospace; }
+  .num { @apply mono tabular-nums; }
+  .scrollbar-thin { scrollbar-width: thin; }
+}
+
+@media print {
+  @page { margin: 14mm; }
+
+  body.printing-report,
+  body.printing-report * {
+    visibility: hidden !important;
+  }
+
+  body.printing-report .print-report,
+  body.printing-report .print-report * {
+    visibility: visible !important;
+  }
+
+  body.printing-report .print-report {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    color: #111827 !important;
+    background: white !important;
+  }
+
+  body.printing-report .report-scroll {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body.printing-report .no-print {
+    display: none !important;
+  }
+
+  body.printing-report .report-card {
+    break-inside: avoid;
+  }
+}
